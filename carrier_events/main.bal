@@ -1,4 +1,6 @@
+import ballerina/file;
 import ballerina/http;
+import ballerina/io;
 import ballerina/log;
 import ballerinax/kafka;
 
@@ -8,10 +10,14 @@ configurable string shipmentsApiUrl = "http://localhost:9090";
 configurable string bootstrapServers = "localhost:9092";
 configurable string topic = "carrier.scans";
 configurable string consumerGroup = "swiftship-carrier-events";
-// Set both for a managed broker (SASL/PLAIN over TLS, as Confluent Cloud and Aiven use); leave
-// both empty for a plaintext local broker.
+// Set both for a managed broker (SASL over TLS); leave both empty for a plaintext local broker.
 configurable string kafkaUsername = "";
 configurable string kafkaPassword = "";
+// PLAIN for Confluent Cloud; SCRAM-SHA-256 or SCRAM-SHA-512 for Aiven and Redpanda.
+configurable kafka:AuthenticationMechanism kafkaSaslMechanism = kafka:AUTH_SASL_PLAIN;
+// PEM of the CA that signs the broker's certificate, for brokers whose certificate a public CA does
+// not sign (Aiven's ca.pem). Empty trusts the JVM's default CAs.
+configurable string kafkaCaCert = "";
 
 // A scan as the carriers publish it. Each carrier uses its own scan codes.
 type CarrierScan record {
@@ -42,7 +48,7 @@ final readonly & map<lc:ShipmentStatus> scanCodes = {
 
 final http:Client shipmentsApi = check new (shipmentsApiUrl, retryConfig = {count: 3, interval: 2, backOffFactor: 2});
 
-function consumerConfig() returns kafka:ConsumerConfiguration {
+function consumerConfig() returns kafka:ConsumerConfiguration|error {
     kafka:ConsumerConfiguration config = {
         groupId: consumerGroup,
         topics: [topic],
@@ -50,13 +56,36 @@ function consumerConfig() returns kafka:ConsumerConfiguration {
         pollingInterval: 1
     };
     if kafkaUsername != "" {
-        config.auth = {mechanism: kafka:AUTH_SASL_PLAIN, username: kafkaUsername, password: kafkaPassword};
+        config.auth = {mechanism: kafkaSaslMechanism, username: kafkaUsername, password: kafkaPassword};
         config.securityProtocol = kafka:PROTOCOL_SASL_SSL;
+        if kafkaCaCert.trim() != "" {
+            config.secureSocket = {cert: check writeCaCert(kafkaCaCert)};
+        }
     }
     return config;
 }
 
-listener kafka:Listener carrierScans = new (bootstrapServers, consumerConfig());
+// The Kafka client reads a trusted certificate only from a file. A PEM pasted into a single-line
+// field arrives with literal \n sequences, which are turned back into line breaks.
+function writeCaCert(string pem) returns string|error {
+    string path = check file:createTemp(suffix = ".pem");
+    check io:fileWriteString(path, unescapeNewlines(pem.trim()) + "\n");
+    return path;
+}
+
+function unescapeNewlines(string text) returns string {
+    string out = "";
+    string rest = text;
+    int? i = rest.indexOf("\\n");
+    while i is int {
+        out += rest.substring(0, i) + "\n";
+        rest = rest.substring(i + 2);
+        i = rest.indexOf("\\n");
+    }
+    return out + rest;
+}
+
+listener kafka:Listener carrierScans = new (bootstrapServers, check consumerConfig());
 
 service on carrierScans {
 

@@ -81,6 +81,20 @@ echo '{"carrierCode":"GLOBAL-PARCEL","trackingId":"SS10000003","scanCode":"OFD",
   | docker exec -i kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic carrier.scans
 ```
 
+A managed broker takes SASL over TLS. Set these in `carrier_events/Config.toml`, or as the
+integration's configurables:
+
+| Configurable | Confluent Cloud | Aiven | Redpanda Serverless |
+| --- | --- | --- | --- |
+| `bootstrapServers` | bootstrap server | host and SASL port | bootstrap server |
+| `kafkaUsername` / `kafkaPassword` | API key / secret | `avnadmin` / password | SCRAM user / password |
+| `kafkaSaslMechanism` | `PLAIN` (default) | `SCRAM-SHA-256` | `SCRAM-SHA-256` |
+| `kafkaCaCert` | leave empty | contents of `ca.pem` | leave empty |
+
+Aiven needs SASL turned on (`kafka_authentication_methods.sasl` in the service's advanced
+configuration), which opens a separate SASL port. `kafkaCaCert` takes the PEM either on several
+lines or on one line with `\n` between them.
+
 Scan codes: `PU`/`PKP` picked up, `AF`/`DF`/`ARR` in transit, `OD`/`OFD` out for delivery,
 `DL`/`POD` delivered, `NA`/`DMG` exception, `RTS` returned. Unknown codes are logged and skipped.
 
