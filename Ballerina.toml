@@ -1,0 +1,10 @@
+[workspace]
+packages = [
+    "logistics_commons",
+    "shipments_api",
+    "carrier_events",
+    "manifest_intake",
+    "sla_watchdog",
+    "tracking_mcp",
+    "customer_care_agent"
+]

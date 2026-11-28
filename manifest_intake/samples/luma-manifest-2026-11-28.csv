@@ -1,0 +1,8 @@
+merchant_ref,customer_name,customer_email,address_line1,city,postal_code,country,weight_kg,service_level
+LUMA-1101,Dilini Fernando,dilini@example.com,12 Flower Road,Colombo,00700,LK,0.8,express
+LUMA-1102,Ravi Kumar,ravi@example.com,55 Anna Salai,Chennai,600002,IN,2.4,standard
+LUMA-1103,Emma Brown,emma@example.com,221 Baker Street,London,NW1 6XE,GB,1.1,express
+LUMA-1104,Tharindu Jayasinghe,tharindu@example.com,8 Lake Drive,Kandy,20000,LK,0.3,same_day
+LUMA-1105,Ahmed Ali,ahmed.example.com,4 Corniche Road,Dubai,00000,AE,1.0,standard
+LUMA-1106,Lena Vogel,lena@example.com,17 Hauptstrasse,Berlin,10115,DE,45,standard
+LUMA-1107,Ken Sato,ken@example.com,2-1 Ginza,Tokyo,104-0061,JP,0.6,overnight

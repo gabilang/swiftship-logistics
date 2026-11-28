@@ -1,0 +1,8 @@
+[package]
+org = "swiftship"
+name = "shipments_api"
+version = "0.1.0"
+distribution = "2201.14.0"
+
+[build-options]
+observabilityIncluded = true
