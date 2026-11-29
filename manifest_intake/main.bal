@@ -5,6 +5,8 @@ import ballerina/log;
 import swiftship/logistics_commons as lc;
 
 configurable string shipmentsApiUrl = "http://localhost:9090";
+// FTP, FTPS or SFTP (any case). SFTP usually listens on port 22.
+configurable string ftpProtocol = "FTP";
 configurable string ftpHost = "localhost";
 configurable int ftpPort = 21;
 configurable string ftpUsername = "swiftship";
@@ -37,10 +39,27 @@ type IntakeResult record {|
     string[] rejected = [];
 |};
 
+final ftp:Protocol protocol = check toProtocol(ftpProtocol);
+
+function toProtocol(string name) returns ftp:Protocol|error {
+    match name.trim().toLowerAscii() {
+        "ftp" => {
+            return ftp:FTP;
+        }
+        "ftps" => {
+            return ftp:FTPS;
+        }
+        "sftp" => {
+            return ftp:SFTP;
+        }
+    }
+    return error(string `ftpProtocol must be FTP, FTPS or SFTP, not '${name}'`);
+}
+
 final http:Client shipmentsApi = check new (shipmentsApiUrl, retryConfig = {count: 3, interval: 2, backOffFactor: 2});
 
 listener ftp:Listener manifestDrop = new ({
-    protocol: ftp:FTP,
+    protocol,
     host: ftpHost,
     port: ftpPort,
     auth: {credentials: {username: ftpUsername, password: ftpPassword}},

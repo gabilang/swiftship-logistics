@@ -125,3 +125,20 @@ curl -T samples/luma-manifest-2026-11-28.csv ftp://swiftship:swiftship@localhost
 The sample manifest books four parcels and rejects three rows on purpose (bad email, 45 kg,
 unknown service level), then moves to `processed/`. Uploading it again books nothing new: merchant
 references are unique. A file where no row can be booked moves to `failed/`.
+
+For SFTP, set `ftpProtocol = "SFTP"` and `ftpPort = 22`. A server that jails each user in their
+home folder, such as `atmoz/sftp`, shows the folders as `/manifests/...`:
+
+```bash
+docker run -d --name sftp -p 2222:22 atmoz/sftp \
+  swiftship:swiftship:1001::manifests/incoming,manifests/processed,manifests/failed
+```
+
+```toml
+ftpProtocol = "SFTP"
+ftpPort = 2222
+ftpPassword = "swiftship"
+incomingDir = "/manifests/incoming"
+processedDir = "/manifests/processed"
+failedDir = "/manifests/failed"
+```
