@@ -1,11 +1,24 @@
 import ballerina/ai;
 import ballerina/http;
+import ballerina/log;
 
 import swiftship/logistics_commons as lc;
 
 configurable string shipmentsApiUrl = "http://localhost:9090";
+// Sent as X-API-Key when set. An agent runs in a sandbox that cannot reach the project's
+// services directly, so in the cloud shipmentsApiUrl is the Shipments API's gateway URL and this
+// is a key for it.
+configurable string shipmentsApiKey = "";
 
 final http:Client shipmentsApi = check new (shipmentsApiUrl);
+
+final readonly & map<string> authHeaders = shipmentsApiKey == "" ? {} : {"X-API-Key": shipmentsApiKey};
+
+// The model sees a tool's error only as text, so failures are logged for whoever runs the agent.
+isolated function logged(string tool, error e) returns error {
+    log:printError("Tool failed", e, tool = tool);
+    return e;
+}
 
 // What the agent may tell a customer about a parcel. Price, carrier and internal flags beyond
 // the SLA breach stay out of the agent's context, so it cannot leak them.
@@ -42,17 +55,24 @@ isolated function toView(lc:Shipment s) returns CustomerView => {
 @ai:AgentTool
 isolated function findShipment(string reference) returns CustomerView|error {
     string ref = reference.trim();
-    if ref.toUpperAscii().startsWith("SS") {
-        lc:Shipment|http:ClientError s = shipmentsApi->get(string `/shipments/${ref.toUpperAscii()}`);
-        if s is lc:Shipment {
-            return toView(s);
+    do {
+        if ref.toUpperAscii().startsWith("SS") {
+            lc:Shipment|http:ClientError s = shipmentsApi->get(string `/shipments/${ref.toUpperAscii()}`, authHeaders);
+            if s is lc:Shipment {
+                return toView(s);
+            }
+            if !(s is http:ClientRequestError && s.detail().statusCode == 404) {
+                fail s;
+            }
         }
+        lc:Shipment[] byRef = check shipmentsApi->get(string `/shipments?merchantRef=${ref}`, authHeaders);
+        if byRef.length() == 0 {
+            return error(string `No shipment matches '${ref}'.`);
+        }
+        return toView(byRef[0]);
+    } on fail error e {
+        return logged("findShipment", e);
     }
-    lc:Shipment[] byRef = check shipmentsApi->get(string `/shipments?merchantRef=${ref}`);
-    if byRef.length() == 0 {
-        return error(string `No shipment matches '${ref}'.`);
-    }
-    return toView(byRef[0]);
 }
 
 # Lists the scans and status changes of a shipment, oldest first.
@@ -61,7 +81,10 @@ isolated function findShipment(string reference) returns CustomerView|error {
 # + return - The tracking events
 @ai:AgentTool
 isolated function getTrackingHistory(string trackingId) returns lc:TrackingEvent[]|error {
-    lc:TrackingEvent[] events = check shipmentsApi->get(string `/shipments/${trackingId}/events`);
+    lc:TrackingEvent[]|error events = shipmentsApi->get(string `/shipments/${trackingId}/events`, authHeaders);
+    if events is error {
+        return logged("getTrackingHistory", events);
+    }
     return from lc:TrackingEvent e in events
         select {status: e.status, location: e.location, occurredAt: e.occurredAt, 'source: "SwiftShip", note: e.note};
 }
@@ -76,7 +99,10 @@ isolated function getTrackingHistory(string trackingId) returns lc:TrackingEvent
 isolated function requestRedelivery(string trackingId, string preferredDate, string? instructions = ())
         returns CustomerView|error {
     lc:RedeliveryRequest req = {preferredDate, instructions};
-    http:Response res = check shipmentsApi->post(string `/shipments/${trackingId}/redelivery`, req);
+    http:Response|error res = shipmentsApi->post(string `/shipments/${trackingId}/redelivery`, req, authHeaders);
+    if res is error {
+        return logged("requestRedelivery", res);
+    }
     json body = check res.getJsonPayload();
     if res.statusCode >= 300 {
         lc:ErrorBody err = check body.fromJsonWithType();

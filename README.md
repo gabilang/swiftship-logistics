@@ -62,6 +62,10 @@ cd tracking_mcp && bal run                  # MCP at http://localhost:9091/mcp
 cd customer_care_agent && BAL_CONFIG_DATA='openAiApiKey="sk-..."' bal run
 ```
 
+In the cloud the agent runs in a sandbox that cannot reach the project's other services, so a
+link to Shipments API does not work for it. Set `shipmentsApiUrl` to the Shipments API's gateway
+URL and `shipmentsApiKey` (a secret) to an API key for it; the agent sends it as `X-API-Key`.
+
 Try the agent:
 
 ```bash
