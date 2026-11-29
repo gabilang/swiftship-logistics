@@ -275,9 +275,6 @@ dependencies = [
 	{org = "ballerina", name = "lang.value"},
 	{org = "ballerina", name = "observe"}
 ]
-modules = [
-	{org = "ballerina", packageName = "log", moduleName = "log"}
-]
 
 [[package]]
 org = "ballerina"
@@ -301,6 +298,10 @@ dependencies = [
 	{org = "ballerina", name = "time"},
 	{org = "ballerina", name = "url"},
 	{org = "ballerina", name = "uuid"}
+]
+modules = [
+	{org = "ballerina", packageName = "mcp", moduleName = "mcp"},
+	{org = "ballerina", packageName = "mcp", moduleName = "mcp.v2"}
 ]
 
 [[package]]
@@ -498,14 +499,14 @@ version = "0.1.0"
 dependencies = [
 	{org = "ballerina", name = "ai"},
 	{org = "ballerina", name = "http"},
-	{org = "ballerina", name = "log"},
+	{org = "ballerina", name = "mcp"},
 	{org = "ballerina", name = "otel"},
 	{org = "ballerina", name = "test"},
 	{org = "ballerinai", name = "observe"},
-	{org = "ballerinax", name = "ai.openai"},
-	{org = "swiftship", name = "logistics_commons"}
+	{org = "ballerinax", name = "ai.openai"}
 ]
 modules = [
-	{org = "swiftship", packageName = "customer_care_agent", moduleName = "customer_care_agent"}
+	{org = "swiftship", packageName = "customer_care_agent", moduleName = "customer_care_agent"},
+	{org = "swiftship", packageName = "customer_care_agent", moduleName = "customer_care_agent.mcptools"}
 ]
 

@@ -6,5 +6,7 @@ packages = [
     "manifest_intake",
     "sla_watchdog",
     "tracking_mcp",
-    "customer_care_agent"
+    "customer_care_mcp",
+    "customer_care_agent",
+    "operations_agent"
 ]

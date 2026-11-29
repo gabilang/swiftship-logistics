@@ -2,15 +2,16 @@
 
 A parcel-delivery company's integrations, as one Ballerina workspace. Merchants book parcels by
 API or drop daily manifests on FTP; carriers stream scans over Kafka; an hourly job flags parcels
-past their delivery promise; ops staff query the network from an AI client over MCP; customers
-chat with an AI agent to track parcels and book redeliveries.
+past their delivery promise; ops staff ask an operations agent, or their own AI client, over the
+read-only Tracking MCP server; customers chat with a care agent that works only through the
+customer-facing Customer Care MCP server, which checks ownership itself.
 
 ```
- merchants ──REST──┐                                    ┌── tracking_mcp (MCP, ops) ◄── AI clients
- manifests ──FTP───┤                                    │
-   manifest_intake ┼──► shipments_api (system of record)◄┼── customer_care_agent (AI agent) ◄── customers
- carriers ──Kafka──┤                                    │
-    carrier_events ┘                                    └── sla_watchdog (hourly automation) ──► Slack/Teams
+ merchants ──REST──┐                                     ┌── tracking_mcp (MCP, ops) ◄── operations_agent ◄── ops staff
+ manifests ──FTP───┤                                     │                             ◄── their AI clients
+   manifest_intake ┼──► shipments_api (system of record) ◄┼── customer_care_mcp (MCP) ◄── customer_care_agent ◄── customers
+ carriers ──Kafka──┤                                     │
+    carrier_events ┘                                     └── sla_watchdog (hourly automation) ──► Slack/Teams
 ```
 
 ## Packages and their integration type
@@ -23,7 +24,9 @@ chat with an AI agent to track parcels and book redeliveries.
 | `manifest_intake` | **File Integration** (FTP) | Books every row of a merchant manifest CSV; moves the file to `processed/` or `failed/` | — |
 | `sla_watchdog` | **Automation** (schedule hourly) | Flags open shipments past their promise; posts a digest to a webhook | — |
 | `tracking_mcp` | **MCP Server** | Read-only ops tools: track, list by status, SLA breaches, delivery exceptions, summary | 9091 |
-| `customer_care_agent` | **AI Agent** | Verifies the customer, tracks the parcel, books redeliveries | 9092 |
+| `customer_care_mcp` | **MCP Server** | Customer tools that check the parcel's email on the server: find, history, redelivery | 9093 |
+| `customer_care_agent` | **AI Agent** | Customer chat; uses only `customer_care_mcp`'s tools | 9092 |
+| `operations_agent` | **AI Agent** | Staff chat about the network; uses `tracking_mcp`'s read-only tools | 9094 |
 
 The console's workspace import lists every package with `Ballerina.toml` and defaults each to
 *Integration as API*: set each type as above and leave `logistics_commons` out.
@@ -47,7 +50,11 @@ on the platform, set it to the API's project URL.
 | | `pollingIntervalSeconds` | | `30` |
 | `sla_watchdog` | `alertWebhookUrl` | | empty = log only |
 | `tracking_mcp` | `port` | | `9091` |
+| `customer_care_mcp` | `port`, `shipmentsApiKey` | | `9093`, empty |
 | `customer_care_agent` | `openAiApiKey` | **yes** (secret) | |
+| | `customerCareMcpUrl`, `customerCareMcpKey` | | `http://localhost:9093/mcp`, empty |
+| `operations_agent` | `openAiApiKey` | **yes** (secret) | |
+| | `trackingMcpUrl`, `trackingMcpKey` | | `http://localhost:9091/mcp`, empty |
 
 The three FTP folders must exist. Their paths are as the server shows them after login: on a
 server that does not jail users in their home folder, give the full path (see the FTP example).
@@ -59,18 +66,29 @@ bal build                                   # from the workspace root: builds ev
 cd shipments_api && bal run                 # terminal 1
 cd sla_watchdog && bal run                  # flags SS10000003 as late
 cd tracking_mcp && bal run                  # MCP at http://localhost:9091/mcp
+cd customer_care_mcp && bal run             # MCP at http://localhost:9093/mcp
 cd customer_care_agent && BAL_CONFIG_DATA='openAiApiKey="sk-..."' bal run
+cd operations_agent && BAL_CONFIG_DATA='openAiApiKey="sk-..."' bal run
 ```
 
-In the cloud the agent runs in a sandbox that cannot reach the project's other services, so a
-link to Shipments API does not work for it. Set `shipmentsApiUrl` to the Shipments API's gateway
-URL and `shipmentsApiKey` (a secret) to an API key for it; the agent sends it as `X-API-Key`.
+Each agent connects to its MCP server when it starts, so start the server first.
 
-Try the agent:
+In the cloud an agent runs in a sandbox that reaches only public addresses, so a link to an MCP
+server's internal URL does not work for it. Set the agent's MCP URL (`customerCareMcpUrl`,
+`trackingMcpUrl`) to the server's gateway URL and its key (`customerCareMcpKey`,
+`trackingMcpKey`, a secret) to an API key for it; the agent sends it as `X-API-Key` on every MCP
+request.
+
+Try the agents:
 
 ```bash
 curl -s localhost:9092/customerCare/chat -H 'content-type: application/json' \
   -d '{"sessionId":"demo","message":"My parcel KITE-2002 was not delivered, email kasun@example.com. Can it come next Tuesday?"}'
+```
+
+```bash
+curl -s localhost:9094/operations/chat -H 'content-type: application/json' \
+  -d '{"sessionId":"ops","message":"Which parcels need attention today?"}'
 ```
 
 ### Kafka and FTP

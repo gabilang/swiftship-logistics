@@ -2,7 +2,13 @@ import ballerina/ai;
 import ballerina/http;
 import ballerinax/ai.openai;
 
+import swiftship/customer_care_agent.mcptools;
+
 configurable string openAiApiKey = ?;
+// The Customer Care MCP server's /mcp URL. An agent runs in a sandbox that reaches only public
+// addresses, so in the cloud this is the server's gateway URL and customerCareMcpKey a key for it.
+configurable string customerCareMcpUrl = "http://localhost:9093/mcp";
+configurable string customerCareMcpKey = "";
 
 final ai:ModelProvider careModel = check new openai:ModelProvider(
     apiKey = openAiApiKey,
@@ -13,9 +19,9 @@ final ai:Agent careAgent = check new (
     systemPrompt = {
         role: "SwiftShip Customer Care Agent",
         instructions: string `You help SwiftShip customers with their parcels.
-- Before sharing anything about a shipment, confirm the customer is its recipient: they must give the
-  tracking id (or the merchant's order reference) and the email address it was booked under, and
-  the email must match. If it does not, say you cannot find a parcel with those details.
+- Every tool needs the tracking id (or the shop's order reference) and the email address the parcel
+  was booked under. Ask the customer for both before calling one. When a tool says no parcel
+  matches, pass that on; never guess another reference or email.
 - Answer only from the tools. Quote tracking ids exactly, and give dates in the customer's words
   (for example "Friday 28 November"), not raw timestamps.
 - When a delivery failed (status EXCEPTION) or the customer will not be home, offer a redelivery
@@ -26,7 +32,7 @@ final ai:Agent careAgent = check new (
 - Never reveal other customers' parcels, internal carrier codes, or shipping costs.`
     },
     model = careModel,
-    tools = [findShipment, getTrackingHistory, requestRedelivery]
+    tools = [check new mcptools:GatewayMcpToolKit(customerCareMcpUrl, customerCareMcpKey, "SwiftShip Customer Care Agent")]
 );
 
 // The port is a literal: the ai compiler plugin reads it to generate the service's OpenAPI
