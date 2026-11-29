@@ -8,6 +8,12 @@ configurable int port = 9091;
 
 final http:Client shipmentsApi = check new (shipmentsApiUrl);
 
+type NeedsAttention record {|
+    lc:Shipment[] slaBreaches;
+    lc:Shipment[] deliveryExceptions;
+    lc:Shipment[] pendingRedeliveries;
+|};
+
 listener mcp:StreamableHttpListener mcpListener = check new (port);
 
 // Read-only operations view of the SwiftShip network, for ops staff working from an AI client.
@@ -55,6 +61,23 @@ service mcp:StreamableHttpService /mcp on mcpListener {
         return from lc:Shipment s in all
             where s.status == lc:EXCEPTION || s.redelivery is lc:RedeliveryRequest
             select s;
+    }
+
+    # Everything the operations team should act on, in one call: open shipments past their delivery
+    # promise (most overdue first), failed deliveries (status EXCEPTION), and redeliveries customers
+    # have booked that are not yet delivered. A parcel can appear in more than one list.
+    #
+    # + return - The three lists
+    @mcp:Tool
+    remote function listNeedsAttention() returns NeedsAttention|error {
+        lc:Shipment[] all = check shipmentsApi->get("/shipments");
+        lc:Shipment[] open = from lc:Shipment s in all where !lc:isFinal(s.status) select s;
+        return {
+            slaBreaches: from lc:Shipment s in open where s.slaBreached order by s.promisedBy ascending select s,
+            deliveryExceptions: from lc:Shipment s in open where s.status == lc:EXCEPTION order by s.lastUpdated ascending select s,
+            pendingRedeliveries: from lc:Shipment s in open where s.redelivery is lc:RedeliveryRequest
+                order by (<lc:RedeliveryRequest>s.redelivery).preferredDate ascending select s
+        };
     }
 
     # Network health: shipment counts by status, SLA breaches and pending redeliveries.

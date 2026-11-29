@@ -23,7 +23,7 @@ customer-facing Customer Care MCP server, which checks ownership itself.
 | `carrier_events` | **Event Integration** (Kafka) | Consumes carrier scans from `carrier.scans`, maps carrier scan codes to statuses | — |
 | `manifest_intake` | **File Integration** (FTP) | Books every row of a merchant manifest CSV; moves the file to `processed/` or `failed/` | — |
 | `sla_watchdog` | **Automation** (schedule hourly) | Flags open shipments past their promise; posts a digest to a webhook | — |
-| `tracking_mcp` | **MCP Server** | Read-only ops tools: track, list by status, SLA breaches, delivery exceptions, summary | 9091 |
+| `tracking_mcp` | **MCP Server** | Read-only ops tools: track, list by status, SLA breaches, delivery exceptions, everything needing attention, summary | 9091 |
 | `customer_care_mcp` | **MCP Server** | Customer tools that check the parcel's email on the server: find, history, redelivery | 9093 |
 | `customer_care_agent` | **AI Agent** | Customer chat; uses only `customer_care_mcp`'s tools | 9092 |
 | `operations_agent` | **AI Agent** | Staff chat about the network; uses `tracking_mcp`'s read-only tools | 9094 |
