@@ -87,17 +87,24 @@ service mcp:StreamableHttpService /mcp on mcpListener {
             select {status: e.status, location: e.location, occurredAt: e.occurredAt, note: e.note};
     }
 
-    # Books another delivery attempt for the customer's parcel. Call only after the customer has
-    # confirmed the date.
+    # Books another delivery attempt for the customer's parcel. First repeat the date and
+    # instructions back to the customer and ask them to confirm. Call this only when their reply to
+    # that question says yes.
     #
     # + trackingId - The SwiftShip tracking id
     # + email - The email address the parcel was booked under
     # + preferredDate - The date to deliver on, yyyy-MM-dd, after today
+    # + customerConfirmed - True only when the customer's latest message answers your confirmation
+    # question with yes. A new question, a change of subject or silence is not a yes.
     # + instructions - Optional note for the driver, for example "leave with the neighbour at no. 14"
     # + return - The updated parcel, or why the redelivery could not be booked
     @mcp:Tool
     remote function requestRedelivery(string trackingId, string email, string preferredDate,
-            string? instructions = ()) returns CustomerView|error {
+            boolean customerConfirmed, string? instructions = ()) returns CustomerView|error {
+        if !customerConfirmed {
+            return error("Not booked. Repeat the date and instructions to the customer, ask them to confirm, "
+                + "and call again with customerConfirmed true only if they say yes.");
+        }
         lc:Shipment s = check owned(trackingId, email, "requestRedelivery");
         lc:RedeliveryRequest req = {preferredDate, instructions};
         http:Response|error res = shipmentsApi->post(string `/shipments/${s.trackingId}/redelivery`, req, authHeaders);
