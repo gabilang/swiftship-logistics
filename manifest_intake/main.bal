@@ -1,6 +1,7 @@
 import ballerina/ftp;
 import ballerina/http;
 import ballerina/log;
+import ballerina/time;
 
 import swiftship/logistics_commons as lc;
 
@@ -72,29 +73,60 @@ listener ftp:Listener manifestDrop = new ({
 }
 service on manifestDrop {
 
+    // A file whose rows could not be read as CSV never reaches onFileCsv; the listener moves it.
     @ftp:FunctionConfig {
-        afterProcess: {moveTo: processedDir},
         afterError: {moveTo: failedDir}
     }
-    remote function onFileCsv(ManifestRow[] rows, ftp:FileInfo fileInfo) returns error? {
-        log:printInfo("Manifest received", file = fileInfo.name, rows = rows.length());
-        IntakeResult result = {};
-        foreach int i in 0 ..< rows.length() {
-            // Row numbers count the header as row 1, matching what the merchant sees in a spreadsheet.
-            string? problem = check bookRow(rows[i], result);
-            if problem is string {
-                result.rejected.push(string `row ${i + 2} (${rows[i].merchant_ref}): ${problem}`);
-            }
+    remote function onFileCsv(ManifestRow[] rows, ftp:FileInfo fileInfo, ftp:Caller caller) returns error? {
+        error? outcome = intake(rows, fileInfo);
+        if outcome is error {
+            log:printError("Manifest failed", outcome, file = fileInfo.name);
         }
-        log:printInfo("Manifest processed", file = fileInfo.name, booked = result.booked,
-                duplicates = result.duplicates, rejected = result.rejected.length());
-        foreach string rejection in result.rejected {
-            log:printWarn("Manifest row rejected", file = fileInfo.name, detail = rejection);
-        }
-        if rows.length() > 0 && result.booked == 0 && result.duplicates == 0 {
-            return error(string `no row of ${fileInfo.name} could be booked`);
+        // Merchants re-send manifests under the same name, so each one is archived under a name of
+        // its own. A move onto an existing name fails and would leave the file to be read again on
+        // every poll.
+        string archived = string `${outcome is error ? failedDir : processedDir}/${archiveName(fileInfo.name)}`;
+        // fileInfo.path is a URI with the credentials in it; move takes paths on the server.
+        check caller->move(string `${incomingDir}/${fileInfo.name}`, archived);
+        log:printInfo("Manifest archived", file = fileInfo.name, archivedAs = archived);
+    }
+}
+
+function intake(ManifestRow[] rows, ftp:FileInfo fileInfo) returns error? {
+    log:printInfo("Manifest received", file = fileInfo.name, rows = rows.length());
+    IntakeResult result = {};
+    foreach int i in 0 ..< rows.length() {
+        // Row numbers count the header as row 1, matching what the merchant sees in a spreadsheet.
+        string? problem = check bookRow(rows[i], result);
+        if problem is string {
+            result.rejected.push(string `row ${i + 2} (${rows[i].merchant_ref}): ${problem}`);
         }
     }
+    log:printInfo("Manifest processed", file = fileInfo.name, booked = result.booked,
+            duplicates = result.duplicates, rejected = result.rejected.length());
+    foreach string rejection in result.rejected {
+        log:printWarn("Manifest row rejected", file = fileInfo.name, detail = rejection);
+    }
+    if rows.length() > 0 && result.booked == 0 && result.duplicates == 0 {
+        return error(string `no row of ${fileInfo.name} could be booked`);
+    }
+}
+
+// 20261129T042603123Z-luma.csv: sorts by arrival and stays unique for files arriving a millisecond
+// or more apart.
+function archiveName(string fileName) returns string {
+    time:Civil t = time:utcToCivil(time:utcNow(3));
+    decimal seconds = t.second ?: 0d;
+    int millis = <int>((seconds * 1000d).floor());
+    return string `${t.year}${pad(t.month, 2)}${pad(t.day, 2)}T${pad(t.hour, 2)}${pad(t.minute, 2)}${pad(millis, 5)}Z-${fileName}`;
+}
+
+function pad(int n, int width) returns string {
+    string s = n.toString();
+    while s.length() < width {
+        s = "0" + s;
+    }
+    return s;
 }
 
 # Books one manifest row.

@@ -123,8 +123,10 @@ curl -T samples/luma-manifest-2026-11-28.csv ftp://swiftship:swiftship@localhost
 ```
 
 The sample manifest books four parcels and rejects three rows on purpose (bad email, 45 kg,
-unknown service level), then moves to `processed/`. Uploading it again books nothing new: merchant
-references are unique. A file where no row can be booked moves to `failed/`.
+unknown service level), then moves to `processed/` under a timestamped name such as
+`20261129T045342364Z-luma-manifest-2026-11-28.csv`, so a file sent again under the same name is
+archived beside the first one. Uploading it again books nothing new: merchant references are unique.
+A file where no row can be booked moves to `failed/` the same way.
 
 For SFTP, set `ftpProtocol = "SFTP"` and `ftpPort = 22`. A server that jails each user in their
 home folder, such as `atmoz/sftp`, shows the folders as `/manifests/...`:
