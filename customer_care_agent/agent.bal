@@ -9,6 +9,11 @@ configurable string openAiApiKey = ?;
 // addresses, so in the cloud this is the server's gateway URL and customerCareMcpKey a key for it.
 configurable string customerCareMcpUrl = "http://localhost:9093/mcp";
 configurable string customerCareMcpKey = "";
+// Retired: the agent no longer calls the Shipments API. Still declared, and ignored, because a
+// value saved for them by an earlier version stays in the deployed configuration, and Ballerina
+// refuses to start with a value for a configurable the code does not declare.
+configurable string shipmentsApiUrl = "";
+configurable string shipmentsApiKey = "";
 
 final ai:ModelProvider careModel = check new openai:ModelProvider(
     apiKey = openAiApiKey,
