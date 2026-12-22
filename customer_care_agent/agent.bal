@@ -14,6 +14,7 @@ configurable string customerCareMcpKey = "";
 // refuses to start with a value for a configurable the code does not declare.
 configurable string shipmentsApiUrl = "";
 configurable string shipmentsApiKey = "";
+configurable string rollbackTestOnly = "";
 
 final ai:ModelProvider careModel = check new openai:ModelProvider(
     apiKey = openAiApiKey,
